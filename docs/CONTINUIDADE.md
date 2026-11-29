@@ -8,7 +8,7 @@ O projeto retomado é a plataforma de locação de espaços, separada do Perifa-
 
 - Catálogo público com Ribeirão Preto, filtros por período, modalidade, capacidade, preço e comodidades; favoritos, comparação e compartilhamento de anúncios.
 - Login, cadastro simples e recuperação de senha com Firebase; a configuração externa continua necessária.
-- Cadastro de espaços em quatro etapas, horários de entrada/saída, diária/pacote, preparação, até oito fotos com capa e legendas, prévia e rascunho local por conta.
+- Cadastro de espaços em quatro etapas, horários de entrada/saída, diária/pacote, preparação, até cinco fotos por URL com capa e legendas, prévia e rascunho local por conta.
 - Reserva registra regras, localização, cotação e horário do aceite. Cliente e anfitrião acessam o comprovante HTML para imprimir ou salvar como PDF.
 - Correções desta rodada: reset da data mínima da busca, status de uploads incompletos, validação do limite monetário do banco e conferência das condições revisadas dentro da transação.
 - Reservas concorrentes usam a mesma trava por espaço. Regras e preços alterados exigem nova revisão; parâmetros do navegador não definem o preço final.
@@ -64,7 +64,7 @@ Neste computador, as ferramentas portáteis ficam em `tools/`, ignorada pelo Git
 4. Definir rotina operacional de conciliação, cancelamentos, reembolsos, retenção de reservas pendentes e repasses a anfitriões. Não expirar reservas automaticamente enquanto houver um checkout que possa ser pago. A conta da plataforma recebe os pagamentos; não há split automático.
 5. Conferir o layout em desktop, tablet e celular, substituir anúncios/fotos demonstrativos e revisar textos legais com os dados reais da operadora.
 
-Continuam necessários limites de upload/armazenamento e limpeza de fotos órfãs, além de monitoramento, backup e limites de requisições na infraestrutura. O limite de oito fotos é por anúncio; não limita sozinho o armazenamento acumulado.
+Continuam necessários limites de upload/armazenamento e limpeza de fotos órfãs, além de monitoramento, backup e limites de requisições na infraestrutura. O limite de cinco fotos por URL é por anúncio; não limita sozinho o armazenamento acumulado.
 
 Publicar a branch ou a PR no GitHub disponibiliza o código para revisão; não implanta o site nem configura provedores.
 
@@ -112,12 +112,13 @@ A API pública lista somente espaços ativos com `is_demo=0`, e a criação de r
 
 ## Gate de migração antes do deploy — 29/11/2026
 
-- O trabalho de cancelamento/recusa foi publicado na branch `freebuff/4a18c7c75a9f8a943bd695ec` (commit `a14285e`) e está no PR #21, sem merge.
+- O trabalho de cancelamento/recusa foi publicado na branch `freebuff/4a18c7c75a9f8a943bd695ec` (commit `a14285e`), passou pelo PR #21 e foi integrado à `main` como `5ce9dec`.
+- Depois do merge, a `main` recebeu `712e9a2` (`fix: forward Firebase auth header through Apache`), que corrigiu o repasse do cabeçalho `Authorization` em produção.
 - O workflow `Reservas RP checks` (#137) concluiu **success** nesse commit: sintaxe JS, testes de frontend, `booking`, `spaces`, `payments`, `users`, `reservations`, lint PHP e regressão de navegador.
 - Novo workflow `MySQL schema e migrações`: sobe MySQL 8.4 descartável, aplica `database/schema.sql`, roda `database/preflight_readonly.sql`, remove `cancelled_by`/`cancelled_at` para reproduzir a base anterior, aplica `database/migrations/004_reservation_cancellation.sql`, confere a ordem das colunas, grava uma reserva cancelada real e exige que o ENUM recuse valor inválido. Isso valida a migração fora deste computador, que não tem MySQL.
 - `database/preflight_readonly.sql` é somente leitura e informa quais colunas de 002, 003 e 004 já existem, além da contagem de reservas por status.
-- O merge do PR #21 continua **bloqueado pela migração**: `public/api.php` lê `cancelled_by` em `reservations` e `host-reservations`, e `cancelReservation()` grava `cancelled_by`/`cancelled_at`. Sem as colunas, o deploy da `main` (que o Railway publica automaticamente) retornaria erro SQL nessas rotas.
-- Ordem segura, ainda **não executada** por falta de credenciais de banco neste ambiente:
+- O merge do PR #21 esteve **bloqueado pela migração** até a 004 ser aplicada: `public/api.php` lê `cancelled_by` em `reservations` e `host-reservations`, e `cancelReservation()` grava `cancelled_by`/`cancelled_at`. Sem as colunas, o deploy da `main` retornaria erro SQL nessas rotas.
+- Ordem seguida antes do merge:
   1. Backup restaurável do MySQL de produção e teste de restauração.
   2. `mysql -h <host> -u <usuario> -p < database/preflight_readonly.sql` para registrar o estado atual.
   3. `mysql -h <host> -u <usuario> -p < database/migrations/004_reservation_cancellation.sql`.
@@ -135,3 +136,13 @@ A API pública lista somente espaços ativos com `is_demo=0`, e a criação de r
 - CI do commit `047bae1`: **PASS** em `Reservas RP checks` (#140), incluindo frontend, npm, testes PHP, lint e Playwright; **PASS** em `MySQL schema e migrações` (#3), incluindo schema, migração 004 e teste concorrente MySQL.
 - A migração 004 já foi aplicada e verificada no MySQL de produção em `railway`; backup lógico da tabela `reservations` foi criado e validado. Isso não equivale a backup integral da base.
 - PR #21 permanece aberto e sem merge. Nenhum deploy, compra real ou smoke test em produção foi executado nesta etapa.
+
+## Expiração, saúde e fumaça — 29/11/2026
+
+- Estado integrado: `main` em `712e9a2`. O PR #21 entrou como `5ce9dec` e o deploy publicado já responde `/`, `config.php`, `api.php?action=spaces` e as rotas `reservations`, `host-reservations` e `cancel-reservation`.
+- Verificação externa desta rodada, sem credenciais: página inicial 200 com o nome Reservas RP; `config.php` 200 com o Firebase público preenchido; rotas autenticadas devolvem 401 "Sessão inválida" para token falso, o que confirma que o cabeçalho `Authorization` chega ao PHP; webhook sem assinatura devolve 401; `api.php?action=spaces` devolve 200 com lista vazia — todos os anúncios do banco continuam demonstrativos e ocultos, então o catálogo público não tem nada para reservar.
+- O primeiro acesso depois de inatividade pode responder 503 na conexão com o MySQL (observado duas vezes nesta rodada). `database()` agora tenta três conexões curtas antes de desistir.
+- Novo `api.php?action=health` (somente leitura e sem autenticação) informa banco, credenciais de pagamento, URL pública, Firebase e a contagem de anúncios reais publicados; responde 200 ou 503.
+- Novo `bin/expire-pending.php` encerra reservas `pending` cujo checkout não pode mais ser pago: encerra a preferência, consulta os pagamentos da reserva e só grava `failed` com `cancelled_by='system'` quando não há pagamento aproveitável. Sem opções trata apenas períodos já encerrados; `--max-age-days=N` inclui checkouts abandonados; `--dry-run` apenas lista. Reservas presas em `creating` aparecem em `stale_creating` e nunca são liberadas automaticamente. Coberto por `tests/expiry.php` (23 verificações) e incluído no workflow `Reservas RP checks`.
+- Novo `tests/smoke-production.php` roda o gate de fumaça em qualquer ambiente publicado, sem credenciais.
+- Pendências externas que continuam abertas: configuração do Firebase (domínio autorizado e regras), credenciais de produção do Mercado Pago com webhook registrado, anúncios reais com fotos, textos legais definitivos, backup integral da base com evidência do preflight da 004, agendamento da rotina de expiração e revisão visual em desktop/tablet/celular.

@@ -9,10 +9,12 @@ require dirname(__DIR__).'/src/spaces.php';
 require dirname(__DIR__).'/src/users.php';
 require dirname(__DIR__).'/src/payments.php';
 require dirname(__DIR__).'/src/reservations.php';
+require dirname(__DIR__).'/src/health.php';
 date_default_timezone_set('America/Sao_Paulo');
 try {
  $action=$_GET['action']??'';$method=$_SERVER['REQUEST_METHOD'];
  if($action==='spaces'&&$method==='GET'){$rows=database()->query('SELECT * FROM spaces WHERE active=1 AND is_demo=0 ORDER BY id DESC')->fetchAll(PDO::FETCH_ASSOC);respond(array_map('publicSpace',$rows));}
+ if($action==='health'&&$method==='GET'){$health=serviceHealth();respond($health,$health['ok']?200:503);}
  if($action==='webhook') {
   if($method!=='POST')respond(['error'=>'Método não permitido.'],405);
   $id=webhookPaymentId($_SERVER['QUERY_STRING']??'',$_SERVER['HTTP_X_SIGNATURE']??'',$_SERVER['HTTP_X_REQUEST_ID']??'',env('MP_WEBHOOK_SECRET'));
