@@ -79,7 +79,7 @@ O script verifica página inicial, configuração pública do Firebase, saúde d
 - `--dry-run` lista os candidatos sem chamar o provedor nem gravar.
 - A saída é JSON e `stale_creating` lista reservas presas em `creating` há mais de 15 minutos para conferência manual; elas nunca são liberadas automaticamente.
 
-Agende a execução diária no servidor (cron ou agendador da hospedagem), por exemplo `17 3 * * * php /var/www/html/bin/expire-pending.php --max-age-days=14`. A rotina não substitui a conciliação: pagamentos aprovados em reservas canceladas continuam no log e exigem reembolso manual.
+Agende a execução diária no servidor (cron ou agendador da hospedagem), por exemplo `17 3 * * * php /var/www/html/bin/expire-pending.php --max-age-days=14`. A rotina não substitui a conciliação: pagamentos aprovados em reservas canceladas ou encerradas continuam no log e exigem reembolso manual. Um pagamento aprovado depois do encerramento é tratado pelo webhook: a reserva volta a `approved` se o período estiver livre e, se outra reserva já ocupar o intervalo, permanece encerrada com o pagamento registrado para reembolso manual.
 
 ## Antes de publicar
 
