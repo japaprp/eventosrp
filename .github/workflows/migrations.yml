@@ -44,8 +44,10 @@ jobs:
         run: |
           mysql --protocol=TCP -h127.0.0.1 -uroot --default-character-set=utf8mb4 -e "
             USE encontro;
+            INSERT INTO users(firebase_uid,email) VALUES('migracao004','migracao004@example.com');
+            SET @uid = LAST_INSERT_ID();
             INSERT INTO reservations(id,user_id,space_id,event_date,check_in,check_out,blocked_until,billable_days,contact_name,guests,phone,message,total,status,cancelled_by,cancelled_at)
-            VALUES('migracao004',1,1,'2026-12-10','2026-12-10 09:00:00','2026-12-11 09:00:00','2026-12-11 09:00:00',1,'Teste',1,'11999999999','teste',100,'cancelled','host','2026-12-09 12:00:00');
+            VALUES('migracao004',@uid,1,'2026-12-10','2026-12-10 09:00:00','2026-12-11 09:00:00','2026-12-11 09:00:00',1,'Teste',1,'11999999999','teste',100,'cancelled','host','2026-12-09 12:00:00');
             SELECT id,status,cancelled_by,cancelled_at FROM reservations WHERE id='migracao004';"
       - name: Rejeitar valor inválido de cancelled_by
         run: |
