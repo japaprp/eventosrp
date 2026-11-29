@@ -40,7 +40,7 @@ RUN a2enmod rewrite
 RUN sed -i 's|DocumentRoot /var/www/html|DocumentRoot /var/www/html/public|g' /etc/apache2/sites-available/000-default.conf
 
 # Criar .htaccess para rewrite rules e preservar o token Firebase Authorization
-RUN printf '%s\\n' \
+RUN printf '%s\n' \
     '<IfModule mod_rewrite.c>' \
     '    RewriteEngine On' \
     '    RewriteBase /' \
