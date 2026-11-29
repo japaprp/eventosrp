@@ -39,12 +39,13 @@ RUN a2enmod rewrite
 # Configurar Apache para servir a pasta public
 RUN sed -i 's|DocumentRoot /var/www/html|DocumentRoot /var/www/html/public|g' /etc/apache2/sites-available/000-default.conf
 
-# Criar .htaccess para rewrite rules
-RUN printf '%s\n' \
+# Criar .htaccess para rewrite rules e preservar o token Firebase Authorization
+RUN printf '%s\\n' \
     '<IfModule mod_rewrite.c>' \
     '    RewriteEngine On' \
     '    RewriteBase /' \
-    '    RewriteRule ^index\.html$ - [L]' \
+    '    RewriteRule .* - [E=HTTP_AUTHORIZATION:%{HTTP:Authorization}]' \
+    '    RewriteRule ^index\\.html$ - [L]' \
     '    RewriteCond %{REQUEST_FILENAME} !-f' \
     '    RewriteCond %{REQUEST_FILENAME} !-d' \
     '    RewriteRule . /index.html [L]' \
