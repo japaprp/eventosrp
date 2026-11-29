@@ -36,9 +36,9 @@ O bloqueio verifica sobreposição de todo o intervalo, com trava por espaço du
 
 ### Cancelamento e recusa
 
-O cliente pode cancelar a própria solicitação e o anfitrião pode recusar uma reserva recebida enquanto o pagamento não estiver aprovado (`creating` ou `pending`). Se já existir checkout, a preferência é encerrada no Mercado Pago antes de liberar o período; se o provedor falhar, o período continua bloqueado e o usuário é avisado para tentar de novo. Reservas com pagamento aprovado não são canceladas pelo site: exigem atendimento para reembolso. A migração 004 guarda `cancelled_by` e `cancelled_at`.
+O cliente pode cancelar a própria solicitação e o anfitrião pode recusar uma reserva recebida somente quando o checkout já foi criado e persistido (`pending`). Enquanto a reserva estiver em `creating`, a API responde 409 e mantém o período bloqueado até o checkout terminar; isso impede que uma preferência criada em segundo plano fique pagável após um cancelamento. Em `pending`, a preferência é encerrada no Mercado Pago antes de liberar o período; se o provedor falhar, o cancelamento sofre rollback e o período continua bloqueado. Reservas com pagamento aprovado exigem atendimento para reembolso. A migração 004 guarda `cancelled_by` e `cancelled_at`.
 
-Um pagamento aprovado que chegue depois de um cancelamento não é descartado: se o período ainda estiver livre, a reserva volta a `approved`; se outra reserva já ocupar o intervalo, o pagamento é registrado para reembolso manual e fica no log do servidor.
+Um pagamento aprovado que chegue depois de um cancelamento não é descartado: o webhook relê a reserva dentro de uma transação, bloqueia primeiro a linha do espaço e depois a reserva (mesma ordem usada pela criação/cancelamento) e verifica o período antes de reabrir a reserva. Se o período ainda estiver livre, ela volta a `approved`; se outra reserva já ocupar o intervalo, o estado cancelado é preservado, o `payment_id` é registrado e o caso fica no log para reembolso manual.
 
 ### Cadastro de espaços e recuperação de senha
 

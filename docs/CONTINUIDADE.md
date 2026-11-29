@@ -98,12 +98,12 @@ Publicar a branch ou a PR no GitHub disponibiliza o código para revisão; não 
 
 ## Cancelamento e recusa — 29/11/2026
 
-- `POST api.php?action=cancel-reservation` cancela reservas em `creating`/`pending` pelo cliente titular ou pelo anfitrião do espaço. Reservas `approved` continuam exigindo atendimento para reembolso.
+- `POST api.php?action=cancel-reservation` cancela reservas `pending` (checkout persistido) pelo cliente titular ou pelo anfitrião do espaço. Reservas `creating` recebem 409 e continuam bloqueando o período até a criação do checkout terminar; reservas `approved` exigem atendimento para reembolso.
 - Antes de liberar o período, a preferência existente é encerrada no Mercado Pago (`PUT /checkout/preferences/{id}` com `expires` e janela de expiração). Se o provedor falhar, o cancelamento é desfeito e o período continua bloqueado — nunca se libera uma data que ainda poderia receber pagamento.
 - Pagamento aprovado depois de um cancelamento é conciliado: volta para `approved` se o período estiver livre; se outra reserva ocupar o intervalo, fica registrado para reembolso manual e no log do servidor.
 - Migração `004_reservation_cancellation.sql` adiciona `cancelled_by` e `cancelled_at`; `schema.sql` já inclui as colunas. A migração 004 citada em rodadas anteriores agora existe neste repositório.
 - Painel do cliente e do anfitrião ganharam botões de cancelar/recusar, com o motivo do encerramento no status (`Cancelada pelo anfitrião` / `Cancelada por você`).
-- Novo teste `tests/reservations.php` (17 verificações, SQLite) cobre permissões, estados, falha do provedor com rollback e conflito de período; `tests/payments.php` passou a validar o encerramento da preferência.
+- Novo teste `tests/reservations.php` cobre permissões, estados, falha do provedor com rollback e conflito de período; `tests/payments.php` valida o encerramento da preferência. A concorrência webhook/reserva passou a ter teste dedicado em MySQL 8.4.
 - A suíte `tests/mysql.php` citada em rodadas anteriores não está versionada; a concorrência real segue dependendo de homologação em MySQL.
 
 ## Proteção de anúncios demonstrativos em produção — 21/10/2026
@@ -124,3 +124,14 @@ A API pública lista somente espaços ativos com `is_demo=0`, e a criação de r
   4. Repetir o preflight e conferir que `004_reservation_cancellation` mostra 2 de 2 colunas.
   5. Merge do PR #21 e acompanhamento do deploy no Railway; smoke test de `/`, login e das rotas `reservations`, `host-reservations` e `cancel-reservation`.
 - Alternativa para banco novo: importar apenas `database/schema.sql`, que já contém as colunas.
+
+
+## Correções de concorrência e validação final — 29/11/2026
+
+- Commit de hardening na branch do PR #21: `047bae1b6cbdec1e84668472f8f21fe343a25a78` (antes da atualização documental).
+- **P2 checkout em criação:** cancelamento de `creating` agora retorna 409; somente `pending` com `preference_id` persistido pode ser cancelado. O teste SQLite confirma que a reserva permanece bloqueando o período e que nenhuma expiração prematura é chamada.
+- **P2 webhook concorrente:** a conciliação passou a ocorrer em transação, bloqueando primeiro `spaces.id` e depois a reserva. Esse é o mesmo lock principal de `reserve()`; assim, ou o webhook aprova antes e a nova reserva encontra o período ocupado, ou a criação termina primeiro e o webhook só concilia depois de adquirir o mesmo lock. Para pagamentos após cancelamento, o período é verificado sob o lock; se ocupado, preserva-se o cancelamento e registra-se o pagamento para reembolso manual.
+- Novo teste `tests/reservation-concurrency-mysql.php` usa duas conexões MySQL reais, força contenção no lock do espaço, confirma que o webhook aguarda a transação concorrente e verifica tanto o caso de reembolso manual quanto uma aprovação sem conflito.
+- CI do commit `047bae1`: **PASS** em `Reservas RP checks` (#140), incluindo frontend, npm, testes PHP, lint e Playwright; **PASS** em `MySQL schema e migrações` (#3), incluindo schema, migração 004 e teste concorrente MySQL.
+- A migração 004 já foi aplicada e verificada no MySQL de produção em `railway`; backup lógico da tabela `reservations` foi criado e validado. Isso não equivale a backup integral da base.
+- PR #21 permanece aberto e sem merge. Nenhum deploy, compra real ou smoke test em produção foi executado nesta etapa.
