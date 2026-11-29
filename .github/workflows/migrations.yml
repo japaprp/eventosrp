@@ -1,0 +1,55 @@
+name: MySQL schema e migrações
+on:
+  push:
+    branches: [main, 'improve/**']
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  schema:
+    runs-on: ubuntu-latest
+    services:
+      mysql:
+        image: mysql:8.4
+        env:
+          MYSQL_ALLOW_EMPTY_PASSWORD: 'yes'
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping -h 127.0.0.1 --silent"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=24
+    steps:
+      - uses: actions/checkout@v4
+      - name: Aplicar schema canônico em banco novo
+        run: mysql --protocol=TCP -h127.0.0.1 -uroot --default-character-set=utf8mb4 < database/schema.sql
+      - name: Executar preflight somente leitura
+        run: mysql --protocol=TCP -h127.0.0.1 -uroot --default-character-set=utf8mb4 < database/preflight_readonly.sql
+      - name: Confirmar colunas de cancelamento no schema
+        run: |
+          count=$(mysql --protocol=TCP -h127.0.0.1 -uroot -N -B -e "SELECT COUNT(*) FROM information_schema.columns WHERE table_schema='encontro' AND table_name='reservations' AND column_name IN ('cancelled_by','cancelled_at')")
+          echo "colunas de cancelamento no schema: $count"
+          test "$count" = "2"
+      - name: Recriar o estado anterior e aplicar a migração 004
+        run: |
+          mysql --protocol=TCP -h127.0.0.1 -uroot -e "ALTER TABLE encontro.reservations DROP COLUMN cancelled_by, DROP COLUMN cancelled_at"
+          mysql --protocol=TCP -h127.0.0.1 -uroot --default-character-set=utf8mb4 < database/migrations/004_reservation_cancellation.sql
+      - name: Confirmar estrutura após a migração
+        run: |
+          ordem=$(mysql --protocol=TCP -h127.0.0.1 -uroot -N -B -e "SELECT GROUP_CONCAT(column_name ORDER BY ordinal_position) FROM information_schema.columns WHERE table_schema='encontro' AND table_name='reservations' AND column_name IN ('payment_id','cancelled_by','cancelled_at')")
+          echo "ordem após payment_id: $ordem"
+          test "$ordem" = "payment_id,cancelled_by,cancelled_at"
+      - name: Registrar cancelamento em uma reserva real
+        run: |
+          mysql --protocol=TCP -h127.0.0.1 -uroot --default-character-set=utf8mb4 -e "
+            USE encontro;
+            INSERT INTO reservations(id,user_id,space_id,event_date,check_in,check_out,blocked_until,billable_days,contact_name,guests,phone,message,total,status,cancelled_by,cancelled_at)
+            VALUES('migracao004',1,1,'2026-12-10','2026-12-10 09:00:00','2026-12-11 09:00:00','2026-12-11 09:00:00',1,'Teste',1,'11999999999','teste',100,'cancelled','host','2026-12-09 12:00:00');
+            SELECT id,status,cancelled_by,cancelled_at FROM reservations WHERE id='migracao004';"
+      - name: Rejeitar valor inválido de cancelled_by
+        run: |
+          if mysql --protocol=TCP -h127.0.0.1 -uroot -e "USE encontro; UPDATE reservations SET cancelled_by='invalido' WHERE id='migracao004'" 2>/dev/null; then
+            echo "O ENUM aceitou um valor inválido"; exit 1
+          fi
+          echo "ENUM rejeitou o valor inválido, como esperado"

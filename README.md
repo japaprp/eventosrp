@@ -12,7 +12,7 @@ Aplicação responsiva em português, com catálogo público e backend PHP 8.2+,
 
 Se o banco já foi criado pela primeira versão, **não reimporte o schema**: aplique uma vez `database/migrations/002_booking_periods.sql`, após backup. Ela acrescenta os campos sem apagar usuários ou reservas. Reservas antigas passam a bloquear o dia inteiro. Se os IDs 7 ou 8 já estiverem ocupados por espaços reais, ajuste os exemplos e o catálogo para evitar divergência; a migração não substitui esses registros.
 
-Depois, aplique uma vez `database/migrations/003_space_management.sql` para habilitar anúncios com proprietário, fotos, horários e preparação entre reservas e `database/migrations/004_reservation_cancellation.sql` para registrar quem cancelou e quando. Bancos novos devem importar apenas o `schema.sql` atualizado. As migrações não foram executadas neste computador, que não possui MySQL configurado.
+Depois, aplique uma vez `database/migrations/003_space_management.sql` para habilitar anúncios com proprietário, fotos, horários e preparação entre reservas e `database/migrations/004_reservation_cancellation.sql` para registrar quem cancelou e quando. Bancos novos devem importar apenas o `schema.sql` atualizado. As migrações não foram executadas neste computador, que não possui MySQL configurado; o workflow `MySQL schema e migrações` aplica o `schema.sql` e a migração 004 em um MySQL 8.4 descartável a cada pull request. Para ver o que já existe no banco antes de migrar, rode `database/preflight_readonly.sql` — ele apenas consulta `information_schema`.
 
 Para visualizar apenas o catálogo, abra `public/index.html` ou sirva a pasta `public` com qualquer servidor estático. Login e API dependem do PHP e das credenciais.
 

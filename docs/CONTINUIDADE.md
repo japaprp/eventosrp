@@ -109,3 +109,18 @@ Publicar a branch ou a PR no GitHub disponibiliza o código para revisão; não 
 ## Proteção de anúncios demonstrativos em produção — 21/10/2026
 
 A API pública lista somente espaços ativos com `is_demo=0`, e a criação de reserva recusa espaços demonstrativos no servidor. O catálogo informa quando não há anúncios publicados. Esta correção não exige migração e evita que os oito registros atuais, todos demonstrativos, sejam apresentados como ofertas reais. O site precisa de anfitriões cadastrando espaços, fotos e descrições reais autorizadas antes de abrir reservas reais.
+
+## Gate de migração antes do deploy — 29/11/2026
+
+- O trabalho de cancelamento/recusa foi publicado na branch `freebuff/4a18c7c75a9f8a943bd695ec` (commit `a14285e`) e está no PR #21, sem merge.
+- O workflow `Reservas RP checks` (#137) concluiu **success** nesse commit: sintaxe JS, testes de frontend, `booking`, `spaces`, `payments`, `users`, `reservations`, lint PHP e regressão de navegador.
+- Novo workflow `MySQL schema e migrações`: sobe MySQL 8.4 descartável, aplica `database/schema.sql`, roda `database/preflight_readonly.sql`, remove `cancelled_by`/`cancelled_at` para reproduzir a base anterior, aplica `database/migrations/004_reservation_cancellation.sql`, confere a ordem das colunas, grava uma reserva cancelada real e exige que o ENUM recuse valor inválido. Isso valida a migração fora deste computador, que não tem MySQL.
+- `database/preflight_readonly.sql` é somente leitura e informa quais colunas de 002, 003 e 004 já existem, além da contagem de reservas por status.
+- O merge do PR #21 continua **bloqueado pela migração**: `public/api.php` lê `cancelled_by` em `reservations` e `host-reservations`, e `cancelReservation()` grava `cancelled_by`/`cancelled_at`. Sem as colunas, o deploy da `main` (que o Railway publica automaticamente) retornaria erro SQL nessas rotas.
+- Ordem segura, ainda **não executada** por falta de credenciais de banco neste ambiente:
+  1. Backup restaurável do MySQL de produção e teste de restauração.
+  2. `mysql -h <host> -u <usuario> -p < database/preflight_readonly.sql` para registrar o estado atual.
+  3. `mysql -h <host> -u <usuario> -p < database/migrations/004_reservation_cancellation.sql`.
+  4. Repetir o preflight e conferir que `004_reservation_cancellation` mostra 2 de 2 colunas.
+  5. Merge do PR #21 e acompanhamento do deploy no Railway; smoke test de `/`, login e das rotas `reservations`, `host-reservations` e `cancel-reservation`.
+- Alternativa para banco novo: importar apenas `database/schema.sql`, que já contém as colunas.
