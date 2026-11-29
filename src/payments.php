@@ -48,6 +48,35 @@ function checkoutUrl(array $preference,bool $sandbox): string {
     return $url;
 }
 
+/**
+ * Traduz o status do pagamento no estado da reserva. Devolver null mantém o
+ * estado atual, para que uma notificação incompleta não desfaça uma aprovação.
+ */
+function reservationStatusForPayment(string $paymentStatus, string $current): ?string {
+    if ($paymentStatus === 'approved') return $current === 'approved' ? null : 'approved';
+    if (in_array($paymentStatus, ['rejected', 'cancelled'], true)) {
+        return in_array($current, ['creating', 'pending'], true) ? 'failed' : null;
+    }
+    if (in_array($paymentStatus, ['refunded', 'charged_back'], true)) {
+        return $current === 'cancelled' ? null : 'cancelled';
+    }
+    return null;
+}
+
+/**
+ * Encerra a preferência para impedir novos checkouts. O provedor só aceita a
+ * atualização antes da conclusão do pagamento; falhas são tratadas pelo
+ * chamador, que mantém o período bloqueado em vez de liberá-lo.
+ */
+function expireCheckoutPreference(string $preferenceId, callable $send): void {
+    $now = new DateTimeImmutable('now');
+    $send('/checkout/preferences/'.rawurlencode($preferenceId), [
+        'expires' => true,
+        'expiration_date_from' => $now->format('Y-m-d\TH:i:s.vP'),
+        'expiration_date_to' => $now->modify('+1 minute')->format('Y-m-d\TH:i:s.vP'),
+    ], 'PUT');
+}
+
 /** Once the request starts, an exception cannot prove that no payable checkout exists. */
 function startReservationCheckout(callable $createPreference,callable $savePreference,bool $sandbox): array {
     $preference=$createPreference();

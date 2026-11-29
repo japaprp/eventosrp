@@ -26,5 +26,7 @@ jobs:
       - run: php tests/booking.php
       - run: php tests/spaces.php
       - run: php tests/payments.php
+      - run: php tests/users.php
+      - run: php tests/reservations.php
       - run: find public src tests -name '*.php' -print0 | xargs -0 -n1 php -l
       - run: npm run test:browser
