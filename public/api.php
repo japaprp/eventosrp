@@ -17,17 +17,17 @@ try {
   if($method!=='POST')respond(['error'=>'Método não permitido.'],405);
   $id=webhookPaymentId($_SERVER['QUERY_STRING']??'',$_SERVER['HTTP_X_SIGNATURE']??'',$_SERVER['HTTP_X_REQUEST_ID']??'',env('MP_WEBHOOK_SECRET'));
   if($id===null)respond(['error'=>'Assinatura inválida.'],401);
-  $payment=mp('/v1/payments/'.rawurlencode($id));$reference=$payment['external_reference']??'';
-  $pdo=database();$q=$pdo->prepare('SELECT * FROM reservations WHERE id=?');$q->execute([$reference]);$reservation=$q->fetch(PDO::FETCH_ASSOC);
-  if(!$reservation)respond(['received'=>true]);
-  if(!paymentMatchesReservation($payment,$reservation,$id,env('MP_SANDBOX','true')==='true'))respond(['error'=>'Pagamento inconsistente.'],400);
-  $next=reservationStatusForPayment((string)($payment['status']??''),(string)$reservation['status']);
-  if($next==='approved'&&$reservation['status']==='cancelled'&&reservationPeriodTaken($pdo,$reservation)){
-   $q=$pdo->prepare('UPDATE reservations SET payment_id=? WHERE id=?');$q->execute([$id,$reference]);
-   error_log('Encontro: pagamento aprovado em reserva cancelada com período já ocupado; reembolso manual necessário para a reserva '.$reference);
-   respond(['received'=>true]);
+  $payment=mp('/v1/payments/'.rawurlencode($id));
+  $pdo=database();
+  try {
+   $result=reconcileReservationPayment($pdo,$payment,$id,env('MP_SANDBOX','true')==='true');
+  } catch(InvalidArgumentException $e) {
+   respond(['error'=>'Pagamento inconsistente.'],400);
   }
-  if($next!==null){$q=$pdo->prepare('UPDATE reservations SET status=?,payment_id=? WHERE id=?');$q->execute([$next,$id,$reference]);}
+  if(!empty($result['manual_refund_required'])) {
+   $reference=(string)($payment['external_reference']??'');
+   error_log('Encontro: pagamento aprovado em reserva cancelada com período já ocupado; reembolso manual necessário para a reserva '.$reference);
+  }
   respond(['received'=>true]);
  }
  if(!in_array($action,['reservations','reserve','profile','my-spaces','save-space','host-reservations','chat-access','cancel-reservation'],true))respond(['error'=>'Rota não encontrada.'],404);

@@ -49,6 +49,18 @@ jobs:
             INSERT INTO reservations(id,user_id,space_id,event_date,check_in,check_out,blocked_until,billable_days,contact_name,guests,phone,message,total,status,cancelled_by,cancelled_at)
             VALUES('migracao004',@uid,1,'2026-12-10','2026-12-10 09:00:00','2026-12-11 09:00:00','2026-12-11 09:00:00',1,'Teste',1,'11999999999','teste',100,'cancelled','host','2026-12-09 12:00:00');
             SELECT id,status,cancelled_by,cancelled_at FROM reservations WHERE id='migracao004';"
+      - name: Preparar PHP com driver MySQL
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.2'
+          extensions: pdo_mysql
+          coverage: none
+      - name: Validar serialização entre webhook e criação de reserva
+        env:
+          MYSQL_TEST_DSN: mysql:host=127.0.0.1;dbname=encontro;charset=utf8mb4
+          MYSQL_TEST_USER: root
+          MYSQL_TEST_PASSWORD: ''
+        run: php tests/reservation-concurrency-mysql.php
       - name: Rejeitar valor inválido de cancelled_by
         run: |
           if mysql --protocol=TCP -h127.0.0.1 -uroot -e "USE encontro; UPDATE reservations SET cancelled_by='invalido' WHERE id='migracao004'" 2>/dev/null; then

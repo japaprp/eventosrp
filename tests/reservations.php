@@ -19,11 +19,16 @@ $guest=100;$host=500;
 $created=str_repeat('a',32);
 $insert->execute([$created,$guest,10,'2030-01-04 09:00:00','2030-01-05 09:00:00','2030-01-05 09:00:00','creating',null]);
 $expired=[];
-$result=cancelReservation($pdo,$created,$guest,function(string $preference)use(&$expired){$expired[]=$preference;});
-check($result['status']==='cancelled'&&$result['cancelled_by']==='guest','Cliente cancela solicitação em conferência');
-check($row($created,'cancelled_by')==='guest'&&$row($created,'cancelled_at')!==null,'Autoria e data gravadas');
-check($expired===[],'Sem checkout não expira preferência');
-rejected(fn()=>cancelReservation($pdo,$created,$guest,fn()=>null),409,'Reserva já encerrada é rejeitada');
+rejected(fn()=>cancelReservation($pdo,$created,$guest,function(string $preference)use(&$expired){$expired[]=$preference;}),409,'Cancelamento durante criação do checkout é bloqueado');
+check($row($created,'status')==='creating'&&$row($created,'cancelled_by')===null,'Checkout em criação permanece bloqueado');
+check($expired===[],'Não tenta expirar preferência ainda inexistente');
+
+$guestPending=str_repeat('9',32);
+$insert->execute([$guestPending,$guest,10,'2030-01-14 09:00:00','2030-01-15 09:00:00','2030-01-15 09:00:00','pending','preference-guest']);
+$expired=[];
+$result=cancelReservation($pdo,$guestPending,$guest,function(string $preference)use(&$expired){$expired[]=$preference;});
+check($result['cancelled_by']==='guest'&&$expired===['preference-guest'],'Cliente cancela checkout pendente e encerra a preferência');
+check($row($guestPending,'status')==='cancelled','Cancelamento do cliente grava estado encerrado');
 
 $pending=str_repeat('b',32);
 $insert->execute([$pending,$guest,10,'2030-02-04 09:00:00','2030-02-05 09:00:00','2030-02-05 09:00:00','pending','preference-1']);
