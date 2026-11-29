@@ -45,7 +45,7 @@ RUN printf '%s\n' \
     '    RewriteEngine On' \
     '    RewriteBase /' \
     '    RewriteRule .* - [E=HTTP_AUTHORIZATION:%{HTTP:Authorization}]' \
-    '    RewriteRule ^index\\.html$ - [L]' \
+    '    RewriteRule ^index\.html$ - [L]' \
     '    RewriteCond %{REQUEST_FILENAME} !-f' \
     '    RewriteCond %{REQUEST_FILENAME} !-d' \
     '    RewriteRule . /index.html [L]' \
