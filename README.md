@@ -12,7 +12,7 @@ Aplicação responsiva em português, com catálogo público e backend PHP 8.2+,
 
 Se o banco já foi criado pela primeira versão, **não reimporte o schema**: aplique uma vez `database/migrations/002_booking_periods.sql`, após backup. Ela acrescenta os campos sem apagar usuários ou reservas. Reservas antigas passam a bloquear o dia inteiro. Se os IDs 7 ou 8 já estiverem ocupados por espaços reais, ajuste os exemplos e o catálogo para evitar divergência; a migração não substitui esses registros.
 
-Depois, aplique uma vez `database/migrations/003_space_management.sql` para habilitar anúncios com proprietário, fotos, horários e preparação entre reservas. Bancos novos devem importar apenas o `schema.sql` atualizado. As migrações não foram executadas neste computador, que não possui MySQL configurado.
+Depois, aplique uma vez `database/migrations/003_space_management.sql` para habilitar anúncios com proprietário, fotos, horários e preparação entre reservas e `database/migrations/004_reservation_cancellation.sql` para registrar quem cancelou e quando. Bancos novos devem importar apenas o `schema.sql` atualizado. As migrações não foram executadas neste computador, que não possui MySQL configurado.
 
 Para visualizar apenas o catálogo, abra `public/index.html` ou sirva a pasta `public` com qualquer servidor estático. Login e API dependem do PHP e das credenciais.
 
@@ -34,6 +34,12 @@ Reservas informam entrada e saída com data e horário de Brasília. Uma diária
 
 O bloqueio verifica sobreposição de todo o intervalo, com trava por espaço durante a criação, incluindo o tempo de preparação configurado. O painel mostra entrada, saída, plano e quantidade de diárias. O chat depende das credenciais e regras Firebase para operar.
 
+### Cancelamento e recusa
+
+O cliente pode cancelar a própria solicitação e o anfitrião pode recusar uma reserva recebida enquanto o pagamento não estiver aprovado (`creating` ou `pending`). Se já existir checkout, a preferência é encerrada no Mercado Pago antes de liberar o período; se o provedor falhar, o período continua bloqueado e o usuário é avisado para tentar de novo. Reservas com pagamento aprovado não são canceladas pelo site: exigem atendimento para reembolso. A migração 004 guarda `cancelled_by` e `cancelled_at`.
+
+Um pagamento aprovado que chegue depois de um cancelamento não é descartado: se o período ainda estiver livre, a reserva volta a `approved`; se outra reserva já ocupar o intervalo, o pagamento é registrado para reembolso manual e fica no log do servidor.
+
 ### Cadastro de espaços e recuperação de senha
 
 Use **Anunciar espaço** no topo ou **Meus espaços e reservas recebidas** no Painel. Qualquer usuário autenticado pode cadastrar anúncios e editar somente os seus. O cadastro inclui nome, cidade, bairro, endereço público, capacidade, descrição, eventos permitidos, diária, pacote opcional, horários obrigatórios de entrada e saída, mínimo de diárias, comodidades, fotos por URLs HTTPS (até cinco) e regras/cancelamento. O proprietário pode pausar o anúncio sem excluir reservas. Não há upload de arquivos nesta versão.
@@ -48,13 +54,13 @@ O proprietário vê suas reservas recebidas e é incluído na conversa Firebase 
 
 Execute `node tests/frontend.mjs` e `php tests/booking.php`. Os testes verificam Ribeirão Preto, filtros combinados, formulário de cadastro, pré-preenchimento de contato, estimativa, regras de diárias/pacotes, datas inválidas e sobreposição. Testes de login, MySQL, chat e checkout reais dependem de serviços configurados.
 
-Execute também `php tests/spaces.php`, com mbstring habilitado, para validar preços, fotos, capacidade, horários, mínimos e demais campos dos anúncios. Os testes frontend verificam o formulário de espaços e o envio da recuperação de senha com Firebase simulado; envio real de e-mail depende da configuração.
+Execute também `php tests/spaces.php`, com mbstring habilitado, para validar preços, fotos, capacidade, horários, mínimos e demais campos dos anúncios, `php tests/users.php` para a atualização parcial de perfil (nome isolado, celular e rejeições) e `php tests/reservations.php` para cancelamento pelo cliente/anfitrião, falha ao encerrar a preferência, permissões e conflito de período (SQLite). Os testes frontend verificam o formulário de espaços e o envio da recuperação de senha com Firebase simulado; envio real de e-mail depende da configuração.
 
 ## Antes de publicar
 
 O catálogo inicial contém **dados de demonstração e fotografias ilustrativas do Unsplash**, sem relação comprovada com os locais descritos. Substitua por anúncios reais usando o cadastro e remova ou pause os exemplos no banco antes de publicar. Em operação, o catálogo e as reservas usam preços e capacidade do MySQL.
 
-Adapte as minutas legais com dados da operadora, canal de privacidade, retenção e condições de cancelamento reais. Cancelamentos/reembolsos e administração de espaços são atendidos operacionalmente, não têm automação nesta versão. Reservas pendentes bloqueiam a data até conciliação operacional; não há expiração automática. Implemente essa rotina antes de operar em escala, sem liberar uma data cujo checkout ainda possa receber pagamento.
+Adapte as minutas legais com dados da operadora, canal de privacidade, retenção e condições de cancelamento reais. Cancelamentos/reembolsos e administração de espaços são atendidos operacionalmente, não têm automação nesta versão. Reservas pendentes bloqueiam a data até conciliação operacional; não há expiração automática. O webhook libera o período quando o provedor informa pagamento recusado ou cancelado (`failed`) e encerra a reserva em caso de reembolso ou estorno (`cancelled`); notificações intermediárias não alteram o estado. O cancelamento pelo site encerra a preferência antes de liberar a data, mas um checkout já iniciado pode ser concluído; confira pagamentos aprovados em reservas canceladas no log e na conciliação. Implemente a rotina de expiração antes de operar em escala.
 
 Use HTTPS, limites de requisições no proxy, backups protegidos e criptografia de disco no servidor/MySQL. Criptografia em repouso depende da infraestrutura; esta versão não implementa criptografia de campos. A plataforma não coleta número de cartão. O retorno do checkout nunca é usado para confirmar pagamento. Dependências e serviços externos precisam de conectividade. Configure monitoramento e rotina de conciliação de webhooks/pagamentos. Os dados de contato são acessíveis apenas à API autenticada e ao banco protegido.
 

@@ -87,6 +87,25 @@ Publicar a branch ou a PR no GitHub disponibiliza o código para revisão; não 
 - O teste `node tests/frontend.mjs` passou com 18 cenários, incluindo catálogo sem demos. `git diff --check` passou. Testes PHP/MySQL não foram executados: PHP e Composer não estão instalados neste ambiente.
 
 
+## Correções de perfil, pagamentos e painel — 29/11/2026
+
+- O perfil passou a aceitar atualização parcial em `POST api.php?action=profile`: o login com Google envia apenas o nome, em vez de tentar gravar um celular vazio e receber 422. O celular continua obrigatório na reserva e é validado por `validPhone()` em `src/users.php`.
+- O webhook traduz o status do provedor no estado da reserva (`reservationStatusForPayment()` em `src/payments.php`): recusa/cancelamento viram `failed` e liberam o período, reembolso/estorno viram `cancelled`. Status intermediários não alteram nada e uma aprovação recebida antes do checkout é preservada.
+- O painel do proprietário mostra se cada anúncio está publicado ou pausado e exibe contato, número de convidados e mensagem das reservas recebidas, sem depender do chat.
+- Textos de FAQ, termos e README foram alinhados ao fluxo real de checkout (o pagamento ocorre no Mercado Pago e a locação só é confirmada após a aprovação); a cópia anterior dizia que os pagamentos estavam desativados.
+- Listagem e detalhe toleram anúncios sem `events`/`amenities`, e sair da conta trata falha do Firebase com aviso em vez de deixar a promessa rejeitada.
+- Novo teste `tests/users.php` (18 verificações) e novas verificações de status em `tests/payments.php`; ambos entram no workflow `checks.yml`.
+
+## Cancelamento e recusa — 29/11/2026
+
+- `POST api.php?action=cancel-reservation` cancela reservas em `creating`/`pending` pelo cliente titular ou pelo anfitrião do espaço. Reservas `approved` continuam exigindo atendimento para reembolso.
+- Antes de liberar o período, a preferência existente é encerrada no Mercado Pago (`PUT /checkout/preferences/{id}` com `expires` e janela de expiração). Se o provedor falhar, o cancelamento é desfeito e o período continua bloqueado — nunca se libera uma data que ainda poderia receber pagamento.
+- Pagamento aprovado depois de um cancelamento é conciliado: volta para `approved` se o período estiver livre; se outra reserva ocupar o intervalo, fica registrado para reembolso manual e no log do servidor.
+- Migração `004_reservation_cancellation.sql` adiciona `cancelled_by` e `cancelled_at`; `schema.sql` já inclui as colunas. A migração 004 citada em rodadas anteriores agora existe neste repositório.
+- Painel do cliente e do anfitrião ganharam botões de cancelar/recusar, com o motivo do encerramento no status (`Cancelada pelo anfitrião` / `Cancelada por você`).
+- Novo teste `tests/reservations.php` (17 verificações, SQLite) cobre permissões, estados, falha do provedor com rollback e conflito de período; `tests/payments.php` passou a validar o encerramento da preferência.
+- A suíte `tests/mysql.php` citada em rodadas anteriores não está versionada; a concorrência real segue dependendo de homologação em MySQL.
+
 ## Proteção de anúncios demonstrativos em produção — 21/10/2026
 
 A API pública lista somente espaços ativos com `is_demo=0`, e a criação de reserva recusa espaços demonstrativos no servidor. O catálogo informa quando não há anúncios publicados. Esta correção não exige migração e evita que os oito registros atuais, todos demonstrativos, sejam apresentados como ofertas reais. O site precisa de anfitriões cadastrando espaços, fotos e descrições reais autorizadas antes de abrir reservas reais.

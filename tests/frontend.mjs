@@ -59,6 +59,10 @@ assert.equal(vm.runInContext("escapeHtml('<img src=x onerror=alert(1)>')",contex
 vm.runInContext("reservation({...spaces[0],checkInTime:'10:00',checkOutTime:'08:00',minimumDays:2})",context);element('#plan').value='weekend';element('#check-in').value='2030-01-04T13:00';element('#check-in').oninput();assert.equal(element('#check-in').value,'2030-01-04T10:00');assert.equal(element('#check-out').value,'2030-01-07T08:00');assert.match(element('#quote').innerHTML,/3 diárias/);
 assert.equal(vm.runInContext("reservationStatus('approved')",context),'Pagamento aprovado');
 assert.equal(vm.runInContext("reservationStatus('creating')",context),'Em conferência — não repita o pagamento');
+assert.equal(vm.runInContext("reservationStatusLabel({status:'cancelled',cancelled_by:'host'})",context),'Cancelada pelo anfitrião');
+assert.equal(vm.runInContext("reservationStatusLabel({status:'pending'})",context),'Aguardando pagamento');
+assert.equal(vm.runInContext("canCancelReservation({status:'pending'})",context),true);
+assert.equal(vm.runInContext("canCancelReservation({status:'approved'})",context),false);
 let capturedPayload=null;
 context.capturePayload=value=>{capturedPayload=JSON.parse(JSON.stringify(value))};
 context.document.querySelectorAll=selector=>selector==='[data-space-event]:checked'?[{value:'Aniversário'}]:[];

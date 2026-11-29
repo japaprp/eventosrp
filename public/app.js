@@ -36,7 +36,7 @@ function render(){
     $('#empty').hidden = true;
     return;
   }
-  const list=spaces.filter(s=>(!type||s.type===type)&&(!$('#location').value||s.city===$('#location').value)&&(!$('#event').value||s.events.includes($('#event').value))&&s.capacity>=Number($('#capacity').value||'0'));
+  const list=spaces.filter(s=>(!type||s.type===type)&&(!$('#location').value||s.city===$('#location').value)&&(!$('#event').value||(s.events||[]).includes($('#event').value))&&s.capacity>=Number($('#capacity').value||'0'));
   $('#count').textContent=`${list.length} espaço${list.length===1?'':'s'} encontrado${list.length===1?'':'s'}`;
   $('#empty').hidden=list.length>0||spaces.length===0;
   $('#cards').innerHTML=list.length?list.map(s=>`<article class="card"><button class="card-open" data-detail="${s.id}" aria-label="Ver ${escapeHtml(s.name)}"><img src="${escapeHtml(photo(s))}" alt="${escapeHtml(s.name)}" loading="lazy"><h3>${escapeHtml(s.name)}</h3></button><button data-favorite="${s.id}" aria-label="${favorites.includes(s.id)?'Remover dos':'Adicionar aos'} favoritos" aria-pressed="${favorites.includes(s.id)}" class="${favorites.includes(s.id)?'favorited':''}">♡</button><p>${escapeHtml(s.neighborhood||s.city)} · ${escapeHtml(s.type)} · até ${s.capacity} pessoas</p><p class="price">${money(s.price)}<span>/diária</span></p></article>`).join(''):spaces.length?'':'<p class="notice">Ainda não há espaços publicados. Anuncie seu espaço para começar a receber solicitações.</p>';
@@ -55,8 +55,8 @@ function parsePhotoUrls(value){
 }
 function detail(id){
   const s=spaces.find(s=>s.id===id);if(!s)return;
-  let photos;try{photos=parsePhotoUrls((s.photos||[]).join('\n'))}catch{photos=[photo(s,1200)]}
-  modal(`<img id="gallery-main" class="detail-image" src="${escapeHtml(photos[0])}" alt="${escapeHtml(s.name)} — foto 1 de ${photos.length}"><p id="gallery-counter" role="status">Foto 1 de ${photos.length}</p>${photos.length>1?`<div class="photo-gallery" id="photo-thumbnails" role="group" aria-label="Fotos do espaço">${photos.map((url,index)=>`<button type="button" data-photo="${index}" aria-label="Ver foto ${index+1}" aria-pressed="${index===0}"><img src="${escapeHtml(url)}" alt="" loading="lazy"></button>`).join('')}</div>`:''}<span class="eyebrow" style="margin-top:20px">${escapeHtml(s.type)}</span><h2>${escapeHtml(s.name)}</h2><p class="muted">${escapeHtml(s.city)}${s.neighborhood?' · '+escapeHtml(s.neighborhood):''}</p>${s.address?'<p>'+escapeHtml(s.address)+'</p>':''}<h3>Sobre este espaço</h3><p>${escapeHtml(s.description)}</p><h3>Informações</h3><ul><li>Capacidade: até ${s.capacity} pessoas</li><li>Diária: ${money(s.price)}</li>${s.weekendPrice!==null&&s.weekendPrice!==undefined?'<li>Pacote de fim de semana (48h): '+money(s.weekendPrice)+'</li>':''}<li>Entrada às ${escapeHtml(s.checkInTime)} e saída às ${escapeHtml(s.checkOutTime)}, horário de Brasília</li><li>Mínimo de ${s.minimumDays} diária${s.minimumDays===1?'':'s'}</li></ul><h3>Comodidades</h3><p>${s.amenities.length?s.amenities.map(escapeHtml).join(', '):'Consulte o proprietário para mais informações'}</p>${s.rules?'<h3>Regras e cancelamento</h3><p>'+escapeHtml(s.rules)+'</p>':''}<button class="primary" id="request-reservation">Solicitar reserva →</button>`);
+  let photos;try{photos=parsePhotoUrls((s.photos||[]).join('\n'))}catch{photos=[photo(s)]}
+  modal(`<img id="gallery-main" class="detail-image" src="${escapeHtml(photos[0])}" alt="${escapeHtml(s.name)} — foto 1 de ${photos.length}"><p id="gallery-counter" role="status">Foto 1 de ${photos.length}</p>${photos.length>1?`<div class="photo-gallery" id="photo-thumbnails" role="group" aria-label="Fotos do espaço">${photos.map((url,index)=>`<button type="button" data-photo="${index}" aria-label="Ver foto ${index+1}" aria-pressed="${index===0}"><img src="${escapeHtml(url)}" alt="" loading="lazy"></button>`).join('')}</div>`:''}<span class="eyebrow" style="margin-top:20px">${escapeHtml(s.type)}</span><h2>${escapeHtml(s.name)}</h2><p class="muted">${escapeHtml(s.city)}${s.neighborhood?' · '+escapeHtml(s.neighborhood):''}</p>${s.address?'<p>'+escapeHtml(s.address)+'</p>':''}<h3>Sobre este espaço</h3><p>${escapeHtml(s.description)}</p><h3>Informações</h3><ul><li>Capacidade: até ${s.capacity} pessoas</li><li>Diária: ${money(s.price)}</li>${s.weekendPrice!==null&&s.weekendPrice!==undefined?'<li>Pacote de fim de semana (48h): '+money(s.weekendPrice)+'</li>':''}<li>Entrada às ${escapeHtml(s.checkInTime)} e saída às ${escapeHtml(s.checkOutTime)}, horário de Brasília</li><li>Mínimo de ${s.minimumDays} diária${s.minimumDays===1?'':'s'}</li></ul><h3>Comodidades</h3><p>${(s.amenities||[]).length?(s.amenities||[]).map(escapeHtml).join(', '):'Consulte o proprietário para mais informações'}</p>${s.rules?'<h3>Regras e cancelamento</h3><p>'+escapeHtml(s.rules)+'</p>':''}<button class="primary" id="request-reservation">Solicitar reserva →</button>`);
   $('#request-reservation').onclick=()=>user?reservation(s):login(()=>reservation(s));
   document.querySelectorAll('[data-photo]').forEach(button=>button.onclick=()=>{
     const index=Number(button.dataset.photo);$('#gallery-main').src=photos[index];$('#gallery-main').alt=s.name+' — foto '+(index+1)+' de '+photos.length;
@@ -91,8 +91,8 @@ function login(after) {
       const result=await sdk.signInWithPopup(auth,provider);
       setAuthenticatedUser(result.user);
       profile={name:user.displayName||'',phone:''};
-      try{await api('profile',{method:'POST',body:JSON.stringify(profile)})}
-      catch{toast('Conectado via Google. Complete seus dados de contato na reserva.')}
+      try{const saved=await api('profile',{method:'POST',body:JSON.stringify({name:user.displayName||''})});profile={...profile,...(saved||{})}}
+      catch{toast('Conectado via Google. Confirme seus dados de contato na reserva.')}
       $('#modal').close();toast('Bem-vindo '+user.displayName+'!');after?.();
     }catch(e){
       const errorMessages={'auth/popup-closed-by-user':'A janela de login foi fechada antes de concluir.','auth/popup-blocked':'O navegador bloqueou a janela do Google. Permita pop-ups para este site e tente novamente.','auth/account-exists-with-different-credential':'Este e-mail já está cadastrado com outro método de login.','auth/unauthorized-domain':'O domínio eventosrp.onrender.com não está autorizado. No Firebase, abra Authentication → Settings → Authorized domains e adicione eventosrp.onrender.com.','auth/operation-not-allowed':'O provedor Google está desativado. No Firebase, abra Authentication → Sign-in method e habilite Google.','auth/network-request-failed':'Falha de rede ao falar com o Firebase. Verifique a conexão e tente novamente.','auth/operation-not-supported-in-this-environment':'O navegador não permite este método de login. Use um navegador atualizado em HTTPS.'};
@@ -191,18 +191,26 @@ function reservation(s) {
 }
 
 function reservationStatus(status){return {creating:'Em conferência — não repita o pagamento',pending:'Aguardando pagamento',approved:'Pagamento aprovado',failed:'Solicitação não concluída',cancelled:'Cancelada'}[status]||'Status em atualização'}
+function reservationStatusLabel(row){const base=reservationStatus(row.status);if(row.status!=='cancelled'||!row.cancelled_by)return base;return base+' '+(row.cancelled_by==='host'?'pelo anfitrião':'por você')}
+const canCancelReservation=row=>['creating','pending'].includes(row.status);
+async function cancelReservation(id,refresh){
+  if(typeof confirm==='function'&&!confirm('Cancelar esta reserva? O período será liberado para outras solicitações.'))return;
+  try{await api('cancel-reservation',{method:'POST',body:JSON.stringify({reservation_id:id})});toast('Reserva cancelada e período liberado.');await refresh()}
+  catch(error){toast(error.message||'Não foi possível cancelar agora.')}
+}
 async function account(page){
   if(!user){login(()=>account(page));return}
   modal(`<h2>${page==='reservas'?'Minhas reservas':'Meu painel'}</h2><p id="account-email"></p><div id="reservation-list" role="status">Carregando...</div><button class="login" id="space-mgmt">Meus espaços ↗</button><button class="login" id="account-logout">Sair</button>`);
   $('#account-email').textContent=user.email;
   $('#space-mgmt').onclick=()=>spaceManager();
-  $('#account-logout').onclick=async()=>{await sdk.signOut(auth);setAuthenticatedUser(null);location.reload()};
+  $('#account-logout').onclick=async()=>{try{await sdk.signOut(auth)}catch{toast('Não foi possível sair agora. Tente novamente.');return}setAuthenticatedUser(null);profile={name:'',phone:''};location.reload()};
   const box=$('#reservation-list');
   try{
     const rows=await api('reservations');
     if($('#reservation-list')!==box)return;
-    box.innerHTML=rows.length?rows.map(r=>`<div class="reservation-item"><p><strong>${escapeHtml(r.name)}</strong> · ${formatBookingDate(r.check_in)}</p><p class="muted">${escapeHtml(reservationStatus(r.status))}</p><p>Saída: ${formatBookingDate(r.check_out)} · ${money(r.total)}</p><button class="detail-button" data-chat="${escapeHtml(r.id)}">Ver conversa</button></div>`).join(''):'<p>Você ainda não tem reservas.</p>';
+    box.innerHTML=rows.length?rows.map(r=>`<div class="reservation-item"><p><strong>${escapeHtml(r.name)}</strong> · ${formatBookingDate(r.check_in)}</p><p class="muted">${escapeHtml(reservationStatusLabel(r))}</p><p>Saída: ${formatBookingDate(r.check_out)} · ${money(r.total)}</p><button class="detail-button" data-chat="${escapeHtml(r.id)}">Ver conversa</button>${canCancelReservation(r)?`<button class="login" data-cancel="${escapeHtml(r.id)}">Cancelar reserva</button>`:''}</div>`).join(''):'<p>Você ainda não tem reservas.</p>';
     box.querySelectorAll('[data-chat]').forEach(button=>button.onclick=()=>chat(button.dataset.chat));
+    box.querySelectorAll('[data-cancel]').forEach(button=>button.onclick=()=>cancelReservation(button.dataset.cancel,()=>account('reservas')));
   }catch(error){if($('#reservation-list')===box)box.textContent=error.message}
 }
 async function chat(id){
@@ -225,7 +233,7 @@ async function chat(id){
     catch{error.textContent='Não foi possível enviar. Tente novamente.'}finally{button.disabled=false}
   };
 }
-const legal={terms:['Termos de uso — aviso provisório','O Reservas RP está em preparação. No modo atual, uma solicitação de reserva não confirma a locação e não gera cobrança; o proprietário precisa responder e confirmar a disponibilidade. Confira diretamente com o responsável as regras e condições do espaço antes de qualquer acordo. Este aviso é provisório e não substitui os termos completos, que precisam ser publicados antes da abertura comercial.'],privacy:['Privacidade — aviso provisório','Este aviso ainda não é a política de privacidade definitiva. A arquitetura do produto prevê Firebase para autenticação e chat, MySQL hospedado no Railway para dados operacionais e Cloudinary para imagens dos espaços quando o recurso estiver configurado. Antes da abertura comercial, serão publicados a identificação e o contato do responsável pelo tratamento, as finalidades e bases legais, os dados tratados, os compartilhamentos e transferências, os prazos de retenção e o canal para exercício dos direitos previstos na LGPD. Não envie dados pessoais enquanto essas informações não estiverem completas.']};
+const legal={terms:['Termos de uso — aviso provisório','O Reservas RP está em preparação. A solicitação registra o período e abre o pagamento no Mercado Pago; o servidor confere preços e disponibilidade antes da cobrança. A locação só é confirmada após a aprovação do pagamento. Confira diretamente com o responsável as regras e condições do espaço antes de qualquer acordo. Este aviso é provisório e não substitui os termos completos, que precisam ser publicados antes da abertura comercial.'],privacy:['Privacidade — aviso provisório','Este aviso ainda não é a política de privacidade definitiva. A arquitetura do produto prevê Firebase para autenticação e chat, MySQL hospedado no Railway para dados operacionais e Cloudinary para imagens dos espaços quando o recurso estiver configurado. Antes da abertura comercial, serão publicados a identificação e o contato do responsável pelo tratamento, as finalidades e bases legais, os dados tratados, os compartilhamentos e transferências, os prazos de retenção e o canal para exercício dos direitos previstos na LGPD. Não envie dados pessoais enquanto essas informações não estiverem completas.']};
 $('#list-space').onclick=()=>spaceManager();
 $('#login-button').onclick=()=>user?account('reservas'):login();
 document.querySelectorAll('[data-legal]').forEach(b=>b.onclick=()=>{const [title,text]=legal[b.dataset.legal]||['Segurança','Sua conta é autenticada pelo Firebase. O pagamento ocorre no Mercado Pago. Nunca informe senhas ou dados de cartão no chat da reserva.'];modal(`<h2>${title}</h2><p>${text}</p>`)});document.querySelectorAll('[data-page]').forEach(b=>b.onclick=()=>{const page=b.dataset.page;if(page==='painel'||page==='spaces')spaceManager();else if(page==='reservas'||page==='account')account('reservas');else if(page==='login')login()});
@@ -254,6 +262,7 @@ async function refreshCatalogue() {
       ...space,
       description: space.description || '',
       neighborhood: space.neighborhood || '',
+      events: space.events || [],
       amenities: space.amenities || [],
       rules: space.rules || '',
     }));
@@ -282,12 +291,12 @@ async function spaceManager(){
   if(owned.status==='rejected')$('#owned-spaces').textContent=owned.reason.message;
   else{
     const box=$('#owned-spaces');box.textContent=owned.value.length?'':'Você ainda não cadastrou espaços.';
-    for(const s of owned.value){const item=document.createElement('div');item.className='reservation-item';const text=document.createElement('p');text.textContent=`${s.name} · ${s.city} · ${s.address}`;item.appendChild(text);const button=document.createElement('button');button.className='detail-button';button.textContent='Editar';button.onclick=()=>spaceForm(s);item.appendChild(button);box.appendChild(item)}
+    for(const s of owned.value){const item=document.createElement('div');item.className='reservation-item';const text=document.createElement('p');text.textContent=`${s.name} · ${s.city} · ${s.address} · ${s.active?'Publicado':'Pausado'}`;item.appendChild(text);const button=document.createElement('button');button.className='detail-button';button.textContent='Editar';button.onclick=()=>spaceForm(s);item.appendChild(button);box.appendChild(item)}
   }
   if(received.status==='rejected')$('#host-reservations').textContent=received.reason.message;
   else{
     const box=$('#host-reservations');box.textContent=received.value.length?'':'Nenhuma reserva recebida.';
-    for(const r of received.value){const item=document.createElement('div');item.className='reservation-item';const text=document.createElement('p');text.textContent=`${r.name} · ${r.contact_name} · ${formatBookingDate(r.check_in)} · ${reservationStatus(r.status)}`;item.appendChild(text);const button=document.createElement('button');button.className='detail-button';button.textContent='Ver conversa';button.onclick=()=>chat(r.id);item.appendChild(button);box.appendChild(item)}
+    for(const r of received.value){const item=document.createElement('div');item.className='reservation-item';const text=document.createElement('p');text.textContent=`${r.name} · ${r.contact_name} · ${formatBookingDate(r.check_in)} · ${reservationStatusLabel(r)}`;item.appendChild(text);const contact=document.createElement('p');contact.className='muted';contact.textContent=`Contato: ${r.phone||'celular não informado'} · ${r.guests} convidado${r.guests===1?'':'s'}`;item.appendChild(contact);if(r.message){const message=document.createElement('p');message.className='muted';message.textContent=r.message;item.appendChild(message)}const button=document.createElement('button');button.className='detail-button';button.textContent='Ver conversa';button.onclick=()=>chat(r.id);item.appendChild(button);if(canCancelReservation(r)){const cancel=document.createElement('button');cancel.className='login';cancel.textContent='Recusar solicitação';cancel.onclick=()=>cancelReservation(r.id,()=>spaceManager());item.appendChild(cancel)}box.appendChild(item)}
   }
 }
 
