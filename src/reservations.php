@@ -125,7 +125,7 @@ function reconcileReservationPayment(PDO $pdo, array $payment, string $paymentId
 
         $next = reservationStatusForPayment((string)($payment['status'] ?? ''), (string)$reservation['status']);
         $manualRefund = $next === 'approved'
-            && $reservation['status'] === 'cancelled'
+            && in_array((string)$reservation['status'], ['cancelled', 'failed'], true)
             && reservationPeriodTaken($pdo, $reservation);
 
         if ($manualRefund) {
@@ -142,7 +142,7 @@ function reconcileReservationPayment(PDO $pdo, array $payment, string $paymentId
         return [
             'received' => true,
             'reservation_found' => true,
-            'status' => $manualRefund ? 'cancelled' : ($next ?? $reservation['status']),
+            'status' => $manualRefund ? (string)$reservation['status'] : ($next ?? $reservation['status']),
             'manual_refund_required' => $manualRefund,
         ];
     } catch (Throwable $error) {

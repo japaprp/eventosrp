@@ -10,9 +10,9 @@ function rejected(callable $action,int $status,string $label): void {
 }
 $pdo=new PDO('sqlite::memory:',null,null,[PDO::ATTR_ERRMODE=>PDO::ERRMODE_EXCEPTION]);
 $pdo->exec('CREATE TABLE spaces(id INTEGER PRIMARY KEY,owner_id INTEGER)');
-$pdo->exec('CREATE TABLE reservations(id TEXT PRIMARY KEY,user_id INTEGER,space_id INTEGER,check_in TEXT,check_out TEXT,blocked_until TEXT,status TEXT,preference_id TEXT,payment_id TEXT,cancelled_by TEXT,cancelled_at TEXT)');
+$pdo->exec("CREATE TABLE reservations(id TEXT PRIMARY KEY,user_id INTEGER,space_id INTEGER,check_in TEXT,check_out TEXT,blocked_until TEXT,status TEXT,preference_id TEXT,payment_id TEXT,cancelled_by TEXT,cancelled_at TEXT,total TEXT NOT NULL DEFAULT '100.00')");
 $pdo->exec('INSERT INTO spaces VALUES (10,500),(11,501)');
-$insert=$pdo->prepare('INSERT INTO reservations VALUES (?,?,?,?,?,?,?,?,NULL,NULL,NULL)');
+$insert=$pdo->prepare('INSERT INTO reservations (id,user_id,space_id,check_in,check_out,blocked_until,status,preference_id) VALUES (?,?,?,?,?,?,?,?)');
 $row=function(string $id,string $key)use($pdo){$q=$pdo->prepare("SELECT $key FROM reservations WHERE id=?");$q->execute([$id]);return $q->fetchColumn();};
 $guest=100;$host=500;
 
@@ -66,4 +66,24 @@ check(!reservationPeriodTaken($pdo,$period),'Período liberado após cancelament
 $other=['id'=>$approved,'space_id'=>10,'check_in'=>'2030-06-04 09:00:00','blocked_until'=>'2030-06-05 09:00:00'];
 check(!reservationPeriodTaken($pdo,$other),'Período livre sem sobreposição');
 check(!reservationPeriodTaken($pdo,['id'=>$overlap,'space_id'=>11,'check_in'=>'2030-05-04 09:00:00','blocked_until'=>'2030-05-05 09:00:00']),'Outro espaço não conta como conflito');
+
+// Pagamento aprovado que chega depois da expiração sistêmica não pode
+// reabrir uma reserva se outra reserva já ocupou o mesmo período.
+$lateFailed=str_repeat('2',32);
+$replacement=str_repeat('3',32);
+$insert->execute([$lateFailed,$guest,10,'2030-07-04 09:00:00','2030-07-05 09:00:00','2030-07-05 09:00:00','failed',null]);
+$insert->execute([$replacement,300,10,'2030-07-04 09:00:00','2030-07-05 09:00:00','2030-07-05 09:00:00','approved',null]);
+$latePayment=['id'=>'987654','external_reference'=>$lateFailed,'transaction_amount'=>100.00,'currency_id'=>'BRL','live_mode'=>false,'status'=>'approved'];
+$lateResult=reconcileReservationPayment($pdo,$latePayment,'987654',true);
+check($lateResult['manual_refund_required']===true,'Pagamento tardio após expiração exige conciliação/reembolso manual');
+check($lateResult['status']==='failed'&&$row($lateFailed,'status')==='failed','Reserva expirada permanece failed quando o período já foi ocupado');
+check($row($lateFailed,'payment_id')==='987654','Pagamento tardio é registrado para conciliação');
+
+// Sem conflito, um pagamento aprovado tardio pode reabrir a reserva.
+$lateFree=str_repeat('4',32);
+$insert->execute([$lateFree,$guest,10,'2030-08-04 09:00:00','2030-08-05 09:00:00','2030-08-05 09:00:00','failed',null]);
+$freePayment=['id'=>'987655','external_reference'=>$lateFree,'transaction_amount'=>100.00,'currency_id'=>'BRL','live_mode'=>false,'status'=>'approved'];
+$freeResult=reconcileReservationPayment($pdo,$freePayment,'987655',true);
+check($freeResult['manual_refund_required']===false&&$freeResult['status']==='approved','Pagamento tardio reabre reserva expirada quando o período está livre');
+check($row($lateFree,'status')==='approved','Reserva expirada é reaberta no banco quando não há conflito');
 echo "$count verificações de cancelamento passaram.\n";
