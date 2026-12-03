@@ -54,7 +54,32 @@ O proprietário vê suas reservas recebidas e é incluído na conversa Firebase 
 
 Execute `node tests/frontend.mjs` e `php tests/booking.php`. Os testes verificam Ribeirão Preto, filtros combinados, formulário de cadastro, pré-preenchimento de contato, estimativa, regras de diárias/pacotes, datas inválidas e sobreposição. Testes de login, MySQL, chat e checkout reais dependem de serviços configurados.
 
-Execute também `php tests/spaces.php`, com mbstring habilitado, para validar preços, fotos, capacidade, horários, mínimos e demais campos dos anúncios, `php tests/users.php` para a atualização parcial de perfil (nome isolado, celular e rejeições) e `php tests/reservations.php` para cancelamento pelo cliente/anfitrião, falha ao encerrar a preferência, permissões e conflito de período (SQLite). Os testes frontend verificam o formulário de espaços e o envio da recuperação de senha com Firebase simulado; envio real de e-mail depende da configuração.
+Execute também `php tests/spaces.php`, com mbstring habilitado, para validar preços, fotos, capacidade, horários, mínimos e demais campos dos anúncios, `php tests/users.php` para a atualização parcial de perfil (nome isolado, celular e rejeições), `php tests/reservations.php` para cancelamento pelo cliente/anfitrião, falha ao encerrar a preferência, permissões e conflito de período (SQLite) e `php tests/expiry.php` para a rotina de expiração de reservas pendentes.
+
+Para conferir um ambiente publicado sem usar credenciais:
+
+```sh
+php tests/smoke-production.php https://seu-dominio
+```
+
+O script verifica página inicial, configuração pública do Firebase, saúde do serviço, catálogo, existência das rotas autenticadas, repasse do cabeçalho `Authorization` pelo Apache e recusa do webhook sem assinatura. Sai com código diferente de zero em qualquer falha e avisa quando o catálogo está vazio. Os testes frontend verificam o formulário de espaços e o envio da recuperação de senha com Firebase simulado; envio real de e-mail depende da configuração.
+
+## Operação
+
+### Saúde do serviço
+
+`GET /api.php?action=health` responde sem autenticação e sem expor valores de configuração: informa se o MySQL responde, se as credenciais de pagamento e a URL pública estão presentes e quantos anúncios reais estão publicados (`published_spaces`). Responde 200 quando todos os itens obrigatórios estão configurados e 503 caso contrário, para monitoramento e para o gate de entrega.
+
+### Reservas pendentes
+
+`php bin/expire-pending.php` encerra reservas `pending` cujo checkout não pode mais ser pago. A rotina encerra a preferência no Mercado Pago, consulta os pagamentos daquela reserva e só grava `failed` (com `cancelled_by = system`) quando não existe pagamento aprovado, autorizado, em processo ou pendente. Falha do provedor mantém o período bloqueado.
+
+- Sem opções, trata apenas reservas cujo período já terminou, o que não pode gerar sobreposição.
+- `--max-age-days=N` inclui checkouts criados há mais de N dias; use um valor conservador (por exemplo 14) e acompanhe a saída.
+- `--dry-run` lista os candidatos sem chamar o provedor nem gravar.
+- A saída é JSON e `stale_creating` lista reservas presas em `creating` há mais de 15 minutos para conferência manual; elas nunca são liberadas automaticamente.
+
+Agende a execução diária no servidor (cron ou agendador da hospedagem), por exemplo `17 3 * * * php /var/www/html/bin/expire-pending.php --max-age-days=14`. A rotina não substitui a conciliação: pagamentos aprovados em reservas canceladas ou encerradas continuam no log e exigem reembolso manual. Um pagamento aprovado depois do encerramento é tratado pelo webhook: a reserva volta a `approved` se o período estiver livre e, se outra reserva já ocupar o intervalo, permanece encerrada com o pagamento registrado para reembolso manual.
 
 ## Antes de publicar
 

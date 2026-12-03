@@ -28,5 +28,6 @@ jobs:
       - run: php tests/payments.php
       - run: php tests/users.php
       - run: php tests/reservations.php
-      - run: find public src tests -name '*.php' -print0 | xargs -0 -n1 php -l
+      - run: php tests/expiry.php
+      - run: find public src tests bin -name '*.php' -print0 | xargs -0 -n1 php -l
       - run: npm run test:browser
